@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { AgentRecord, Provider, RunRecord, PresetSlot } from '../src/core/types.js'
@@ -217,6 +217,65 @@ describe('auth_mode and effort in presets', () => {
     writeAgent(makeAgent('k2-root', 'k2', { role: 'root', nickname: 'legacy' }))
     const tree = savePresetFromRun('k2', 'legacy-knobs')
     expect([tree.root.auth_mode, tree.root.effort]).toEqual(['default', 'default'])
+  })
+})
+
+describe('preset name resolution', () => {
+  it('resolves a preset by its stored name when the filename differs', async () => {
+    const { loadPreset, deletePreset, presetsDir } = await import('../src/core/store.js')
+    const { startRunFromPreset } = await import('../src/core/runtime.js')
+    mkdirSync(presetsDir(), { recursive: true })
+    writeFileSync(join(presetsDir(), '01.json'), JSON.stringify({
+      name: 'zebra',
+      root: { nickname_template: 'lead', provider: 'cc' },
+      workers: [],
+    }))
+
+    const loaded = loadPreset('zebra')
+    expect(loaded?.name).toBe('zebra')
+    expect(loaded?.root.nickname_template).toBe('lead')
+
+    const started = startRunFromPreset('zebra', { working_dir: '/tmp' }, { driver: new FakeDriver(), available })
+    expect(started.run.preset_name).toBe('zebra')
+    expect(started.agents[0]?.nickname).toBe('lead')
+
+    deletePreset('zebra')
+    expect(loadPreset('zebra')).toBeNull()
+    expect(existsSync(join(presetsDir(), '01.json'))).toBe(false)
+  })
+
+  it('rejects duplicate stored names with a deterministic ambiguity error', async () => {
+    const { loadPreset, deletePreset, presetsDir } = await import('../src/core/store.js')
+    mkdirSync(presetsDir(), { recursive: true })
+    writeFileSync(join(presetsDir(), 'a.json'), JSON.stringify({ name: 'dup', root: {}, workers: [] }))
+    writeFileSync(join(presetsDir(), 'b.json'), JSON.stringify({ name: 'dup', root: {}, workers: [] }))
+
+    const expected = `ambiguous preset name: dup (${join(presetsDir(), 'a.json')}, ${join(presetsDir(), 'b.json')})`
+    expect(() => loadPreset('dup')).toThrow(expected)
+    expect(() => deletePreset('dup')).toThrow(expected)
+    expect(existsSync(join(presetsDir(), 'a.json'))).toBe(true)
+    expect(existsSync(join(presetsDir(), 'b.json'))).toBe(true)
+  })
+
+  it('keeps a missing preset as not-found but surfaces other filesystem failures', async () => {
+    const { loadPreset, deletePreset, presetsDir } = await import('../src/core/store.js')
+    mkdirSync(presetsDir(), { recursive: true })
+
+    expect(loadPreset('missing')).toBeNull()
+    expect(() => deletePreset('missing')).toThrow('preset not found: missing')
+
+    writeFileSync(join(presetsDir(), 'locked.json'), JSON.stringify({ name: 'locked', root: {}, workers: [] }))
+    chmodSync(presetsDir(), 0o555)
+    try {
+      expect(() => deletePreset('locked')).toThrow()
+      try {
+        deletePreset('locked')
+      } catch (err) {
+        expect((err as Error).message).not.toBe('preset not found: locked')
+      }
+    } finally {
+      chmodSync(presetsDir(), 0o755)
+    }
   })
 })
 

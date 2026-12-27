@@ -543,13 +543,11 @@ function savePresetAction(body: Record<string, unknown>): unknown {
 }
 
 function startPresetAction(name: string): unknown {
-  if (!listPresets().some(preset => preset.name === name)) throw new Error('preset not found')
   const result = startRunFromPreset(name)
   return { run: result.run, agents: result.agents }
 }
 
 function deletePresetAction(name: string): void {
-  if (!listPresets().some(preset => preset.name === name)) throw new Error('preset not found')
   deletePreset(name)
 }
 

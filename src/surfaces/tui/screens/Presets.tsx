@@ -62,10 +62,14 @@ export function Presets() {
   }
 
   function confirmDelete(preset: Preset): void {
-    deletePreset(preset.name)
-    setPendingDelete(null)
-    refresh()
-    toast(t('presets.deletedToast', { name: preset.name }), 'info')
+    try {
+      deletePreset(preset.name)
+      setPendingDelete(null)
+      refresh()
+      toast(t('presets.deletedToast', { name: preset.name }), 'info')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), 'error')
+    }
   }
 
   function commitSave(): void {

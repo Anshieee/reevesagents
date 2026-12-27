@@ -766,12 +766,15 @@ const TOOLS: ToolDef[] = [
     },
     handler: (a) => {
       const presetName = asString(a.name)
-      if (!listPresets().some(preset => preset.name === presetName)) return fail(`preset not found: ${presetName}`)
-      const result = startRunFromPreset(presetName, {
-        name: typeof a.run_name === 'string' ? a.run_name : undefined,
-        working_dir: typeof a.working_dir === 'string' ? a.working_dir : undefined,
-      })
-      return ok({ run: result.run, agents: result.agents.map(slimAgent) })
+      try {
+        const result = startRunFromPreset(presetName, {
+          name: typeof a.run_name === 'string' ? a.run_name : undefined,
+          working_dir: typeof a.working_dir === 'string' ? a.working_dir : undefined,
+        })
+        return ok({ run: result.run, agents: result.agents.map(slimAgent) })
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err))
+      }
     },
   },
   {
@@ -784,9 +787,12 @@ const TOOLS: ToolDef[] = [
     },
     handler: (a) => {
       const name = asString(a.name)
-      if (!listPresets().some(preset => preset.name === name)) return fail('preset not found')
-      deletePreset(name)
-      return ok({ deleted: true, name })
+      try {
+        deletePreset(name)
+        return ok({ deleted: true, name })
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err))
+      }
     },
   },
   {

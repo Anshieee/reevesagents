@@ -70,34 +70,68 @@ function normalizePreset(raw: unknown): Preset | null {
   }
 }
 
-export function listPresets(): Preset[] {
-  const dir = presetsDir()
-  if (!existsSync(dir)) return []
-  try {
-    return readdirSync(dir)
-      .filter(f => f.endsWith('.json'))
-      .map(f => {
-        try { return normalizePreset(JSON.parse(readFileSync(join(dir, f), 'utf-8'))) }
-        catch { return null }
-      })
-      .filter((t): t is Preset => t !== null)
-      .sort((a, b) => {
-        const left = a.name.toLowerCase()
-        const right = b.name.toLowerCase()
-        if (left !== right) return left < right ? -1 : 1
-        return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
-      })
-  } catch {
-    return []
-  }
-}
+type PresetRecord = { preset: Preset; file: string }
 
-export function loadPreset(name: string): Preset | null {
+function readPresetRecord(dir: string, file: string): PresetRecord | null {
+  const path = join(dir, file)
+  let raw: string
   try {
-    return normalizePreset(JSON.parse(readFileSync(join(presetsDir(), `${name}.json`), 'utf-8')))
+    raw = readFileSync(path, 'utf-8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
   } catch {
     return null
   }
+  const preset = normalizePreset(parsed)
+  if (!preset) return null
+  return { preset, file: path }
+}
+
+function listPresetRecords(): PresetRecord[] {
+  const dir = presetsDir()
+  if (!existsSync(dir)) return []
+  let files: string[]
+  try {
+    files = readdirSync(dir).filter(f => f.endsWith('.json'))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  const records: PresetRecord[] = []
+  for (const file of files) {
+    const record = readPresetRecord(dir, file)
+    if (record) records.push(record)
+  }
+  return records.sort((a, b) => {
+    const left = a.preset.name.toLowerCase()
+    const right = b.preset.name.toLowerCase()
+    if (left !== right) return left < right ? -1 : 1
+    if (a.preset.name !== b.preset.name) return a.preset.name < b.preset.name ? -1 : 1
+    return a.file < b.file ? -1 : a.file > b.file ? 1 : 0
+  })
+}
+
+function resolvePresetRecord(name: string): PresetRecord | null {
+  const matches = listPresetRecords().filter(record => record.preset.name === name)
+  if (matches.length === 0) return null
+  if (matches.length > 1) {
+    const files = matches.map(record => record.file).sort().join(', ')
+    throw new Error(`ambiguous preset name: ${name} (${files})`)
+  }
+  return matches[0]!
+}
+
+export function listPresets(): Preset[] {
+  return listPresetRecords().map(record => record.preset)
+}
+
+export function loadPreset(name: string): Preset | null {
+  return resolvePresetRecord(name)?.preset ?? null
 }
 
 export function savePreset(tree: Preset): void {
@@ -105,7 +139,16 @@ export function savePreset(tree: Preset): void {
 }
 
 export function deletePreset(name: string): void {
-  try { unlinkSync(join(presetsDir(), `${name}.json`)) } catch { /* already gone */ }
+  const record = resolvePresetRecord(name)
+  if (!record) throw new Error(`preset not found: ${name}`)
+  try {
+    unlinkSync(record.file)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`preset not found: ${name}`, { cause: err })
+    }
+    throw err
+  }
 }
 
 // Filesystem-safe preset name: presets are stored as <name>.json under the presets
