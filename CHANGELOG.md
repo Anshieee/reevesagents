@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.12.1](https://github.com/EschatiaLabs/reevesagents/compare/v2.12.0...v2.12.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **tui:** keep extra agents on separate review rows ([#758](https://github.com/EschatiaLabs/reevesagents/issues/758)) ([0869697](https://github.com/EschatiaLabs/reevesagents/commit/086969752fa0efc70400cfac0ac25523504668ea))
+* **winmux:** accept paste-buffer -p and bracket only when enabled ([#762](https://github.com/EschatiaLabs/reevesagents/issues/762)) ([d8cd087](https://github.com/EschatiaLabs/reevesagents/commit/d8cd0875e70ce7e279dff176570369eab03de49b))
+
 ## [2.12.0](https://github.com/EschatiaLabs/reevesagents/compare/v2.11.0...v2.12.0) (2026-12-26)
 
 
